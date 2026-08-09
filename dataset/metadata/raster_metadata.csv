@@ -1,0 +1,2 @@
+name,crs,width,height,resolution,dtype,min,max
+Extended_30m_Elevation,EPSG:26929,7164,3715,"(26.160059687325514, 30.521391009421258)",float32,0.0,584.565185546875

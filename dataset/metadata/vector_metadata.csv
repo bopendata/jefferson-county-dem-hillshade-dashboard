@@ -1,0 +1,5 @@
+name,crs,rows,columns,geometry
+Roads_FCC,EPSG:3857,25782,"FID, OBJECTID, STATEFP, COUNTYFP, FULLNAME, FCC_CODE, geometry","LineString, MultiLineString"
+Roads_Extra,EPSG:4326,179220,"id, @id, highway, geometry",LineString
+Boundary_Birmingham,EPSG:26929,1,"FID, geometry",MultiPolygon
+Boundary_Jefferson,EPSG:4269,1,"STATEFP, COUNTYFP, COUNTYNS, GEOID, NAME, NAMELSAD, LSAD, CLASSFP, MTFCC, CSAFP, CBSAFP, METDIVFP, FUNCSTAT, ALAND, AWATER, INTPTLAT, INTPTLON, geometry",Polygon

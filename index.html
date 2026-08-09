@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <style>
+html, body, #map {
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    margin: 0;
+}
+
+/* ================== DEM LEGEND STYLING ================== */
+.dem-legend {
+    background: white;
+    padding: 10px 12px;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    color: #333;
+    box-shadow: 0 0 15px rgba(0,0,0,0.2);
+    border-radius: 6px;
+    line-height: 1.4;
+}
+
+.dem-legend .title {
+    font-weight: bold;
+    margin-bottom: 4px;
+}
+
+.dem-legend .gradient {
+    height: 10px;
+    width: 160px;
+    margin: 6px 0;
+    border-radius: 3px;
+}
+
+.dem-legend .labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+}
+</style>
+
+        <title></title>
+    </head>
+    <body>
+        <div id="map">
+        </div>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="data/Boundary_Jefferson_12.js"></script>
+        <script src="data/Boundary_Birmingham_13.js"></script>
+        <script src="data/Roads_Extra_14.js"></script>
+        <script src="data/Roads_FCC_15.js"></script>
+
+
+        <script>
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[33.25359261993124,-87.01324803725706],[33.76129428347228,-86.7274721314055]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/tomchadwin/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_JeffersonElevation30m_4');
+        map.getPane('pane_JeffersonElevation30m_4').style.zIndex = 404;
+        var img_JeffersonElevation30m_4 = 'data/JeffersonElevation30m_4.png';
+        var img_bounds_JeffersonElevation30m_4 = [[33.242258780087624,-87.34813011582749],[33.84578823982813,-86.51456655950136]];
+        var layer_JeffersonElevation30m_4 = new L.imageOverlay(img_JeffersonElevation30m_4,
+                                              img_bounds_JeffersonElevation30m_4,
+                                              {pane: 'pane_JeffersonElevation30m_4'});
+        bounds_group.addLayer(layer_JeffersonElevation30m_4);
+        map.addLayer(layer_JeffersonElevation30m_4);
+        map.createPane('pane_JeffersonHillshade30m_5');
+        map.getPane('pane_JeffersonHillshade30m_5').style.zIndex = 405;
+        var img_JeffersonHillshade30m_5 = 'data/JeffersonHillshade30m_5.png';
+        var img_bounds_JeffersonHillshade30m_5 = [[33.242258780087624,-87.34813011582749],[33.84578823982813,-86.51456655950136]];
+        var layer_JeffersonHillshade30m_5 = new L.imageOverlay(img_JeffersonHillshade30m_5,
+                                              img_bounds_JeffersonHillshade30m_5,
+                                              {pane: 'pane_JeffersonHillshade30m_5'});
+        bounds_group.addLayer(layer_JeffersonHillshade30m_5);
+        map.addLayer(layer_JeffersonHillshade30m_5);
+        map.createPane('pane_JeffersonElevation10m_6');
+        map.getPane('pane_JeffersonElevation10m_6').style.zIndex = 406;
+        var img_JeffersonElevation10m_6 = 'data/JeffersonElevation10m_6.png';
+        var img_bounds_JeffersonElevation10m_6 = [[33.24226035492097,-87.34811052594327],[33.84576616335007,-86.51436023581354]];
+        var layer_JeffersonElevation10m_6 = new L.imageOverlay(img_JeffersonElevation10m_6,
+                                              img_bounds_JeffersonElevation10m_6,
+                                              {pane: 'pane_JeffersonElevation10m_6'});
+        bounds_group.addLayer(layer_JeffersonElevation10m_6);
+        map.addLayer(layer_JeffersonElevation10m_6);
+        map.createPane('pane_JeffersonHillshade10m_7');
+        map.getPane('pane_JeffersonHillshade10m_7').style.zIndex = 407;
+        var img_JeffersonHillshade10m_7 = 'data/JeffersonHillshade10m_7.png';
+        var img_bounds_JeffersonHillshade10m_7 = [[33.24226035492097,-87.34811052594327],[33.84576616335007,-86.51436023581354]];
+        var layer_JeffersonHillshade10m_7 = new L.imageOverlay(img_JeffersonHillshade10m_7,
+                                              img_bounds_JeffersonHillshade10m_7,
+                                              {pane: 'pane_JeffersonHillshade10m_7'});
+        bounds_group.addLayer(layer_JeffersonHillshade10m_7);
+        map.addLayer(layer_JeffersonHillshade10m_7);
+        map.createPane('pane_BirminghamElevation30m_8');
+        map.getPane('pane_BirminghamElevation30m_8').style.zIndex = 408;
+        var img_BirminghamElevation30m_8 = 'data/BirminghamElevation30m_8.png';
+        var img_bounds_BirminghamElevation30m_8 = [[33.382294849280086,-87.12382677879499],[33.67923135864795,-86.57749054509878]];
+        var layer_BirminghamElevation30m_8 = new L.imageOverlay(img_BirminghamElevation30m_8,
+                                              img_bounds_BirminghamElevation30m_8,
+                                              {pane: 'pane_BirminghamElevation30m_8'});
+        bounds_group.addLayer(layer_BirminghamElevation30m_8);
+        map.addLayer(layer_BirminghamElevation30m_8);
+        map.createPane('pane_BirminghamHillshade30m_9');
+        map.getPane('pane_BirminghamHillshade30m_9').style.zIndex = 409;
+        var img_BirminghamHillshade30m_9 = 'data/BirminghamHillshade30m_9.png';
+        var img_bounds_BirminghamHillshade30m_9 = [[33.382294849280086,-87.12382677879499],[33.67923135864795,-86.57749054509878]];
+        var layer_BirminghamHillshade30m_9 = new L.imageOverlay(img_BirminghamHillshade30m_9,
+                                              img_bounds_BirminghamHillshade30m_9,
+                                              {pane: 'pane_BirminghamHillshade30m_9'});
+        bounds_group.addLayer(layer_BirminghamHillshade30m_9);
+        map.addLayer(layer_BirminghamHillshade30m_9);
+        map.createPane('pane_BirminghamElevation10m_10');
+        map.getPane('pane_BirminghamElevation10m_10').style.zIndex = 410;
+        var img_BirminghamElevation10m_10 = 'data/BirminghamElevation10m_10.png';
+        var img_bounds_BirminghamElevation10m_10 = [[33.38228780868267,-87.12408938500089],[33.67921566101153,-86.5773775793236]];
+        var layer_BirminghamElevation10m_10 = new L.imageOverlay(img_BirminghamElevation10m_10,
+                                              img_bounds_BirminghamElevation10m_10,
+                                              {pane: 'pane_BirminghamElevation10m_10'});
+        bounds_group.addLayer(layer_BirminghamElevation10m_10);
+        map.addLayer(layer_BirminghamElevation10m_10);
+        map.createPane('pane_BirminghamHillshade10m_11');
+        map.getPane('pane_BirminghamHillshade10m_11').style.zIndex = 411;
+        var img_BirminghamHillshade10m_11 = 'data/BirminghamHillshade10m_11.png';
+        var img_bounds_BirminghamHillshade10m_11 = [[33.38228780868267,-87.12408938500089],[33.67921566101153,-86.5773775793236]];
+        var layer_BirminghamHillshade10m_11 = new L.imageOverlay(img_BirminghamHillshade10m_11,
+                                              img_bounds_BirminghamHillshade10m_11,
+                                              {pane: 'pane_BirminghamHillshade10m_11'});
+        bounds_group.addLayer(layer_BirminghamHillshade10m_11);
+        map.addLayer(layer_BirminghamHillshade10m_11);
+        function pop_Boundary_Jefferson_12(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['STATEFP'] !== null ? autolinker.link(String(feature.properties['STATEFP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['COUNTYFP'] !== null ? autolinker.link(String(feature.properties['COUNTYFP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['COUNTYNS'] !== null ? autolinker.link(String(feature.properties['COUNTYNS']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['GEOID'] !== null ? autolinker.link(String(feature.properties['GEOID']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['NAME'] !== null ? autolinker.link(String(feature.properties['NAME']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['NAMELSAD'] !== null ? autolinker.link(String(feature.properties['NAMELSAD']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['LSAD'] !== null ? autolinker.link(String(feature.properties['LSAD']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['CLASSFP'] !== null ? autolinker.link(String(feature.properties['CLASSFP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['MTFCC'] !== null ? autolinker.link(String(feature.properties['MTFCC']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['CSAFP'] !== null ? autolinker.link(String(feature.properties['CSAFP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['CBSAFP'] !== null ? autolinker.link(String(feature.properties['CBSAFP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['METDIVFP'] !== null ? autolinker.link(String(feature.properties['METDIVFP']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['FUNCSTAT'] !== null ? autolinker.link(String(feature.properties['FUNCSTAT']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['ALAND'] !== null ? autolinker.link(String(feature.properties['ALAND']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['AWATER'] !== null ? autolinker.link(String(feature.properties['AWATER']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['INTPTLAT'] !== null ? autolinker.link(String(feature.properties['INTPTLAT']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['INTPTLON'] !== null ? autolinker.link(String(feature.properties['INTPTLON']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Boundary_Jefferson_12_0() {
+            return {
+                pane: 'pane_Boundary_Jefferson_12',
+                opacity: 1,
+                color: 'rgba(110,110,110,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(250,249,247,0.30980392156862746)',
+                interactive: false,
+            }
+        }
+        map.createPane('pane_Boundary_Jefferson_12');
+        map.getPane('pane_Boundary_Jefferson_12').style.zIndex = 412;
+        map.getPane('pane_Boundary_Jefferson_12').style['mix-blend-mode'] = 'multiply';
+        var layer_Boundary_Jefferson_12 = new L.geoJson(json_Boundary_Jefferson_12, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_Boundary_Jefferson_12',
+            layerName: 'layer_Boundary_Jefferson_12',
+            pane: 'pane_Boundary_Jefferson_12',
+            onEachFeature: pop_Boundary_Jefferson_12,
+            style: style_Boundary_Jefferson_12_0,
+        });
+        bounds_group.addLayer(layer_Boundary_Jefferson_12);
+        map.addLayer(layer_Boundary_Jefferson_12);
+        function pop_Boundary_Birmingham_13(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['FID'] !== null ? autolinker.link(String(feature.properties['FID']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Boundary_Birmingham_13_0() {
+            return {
+                pane: 'pane_Boundary_Birmingham_13',
+                opacity: 1,
+                color: 'rgba(110,110,110,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(250,249,247,0.3411764705882353)',
+                interactive: false,
+            }
+        }
+        map.createPane('pane_Boundary_Birmingham_13');
+        map.getPane('pane_Boundary_Birmingham_13').style.zIndex = 413;
+        map.getPane('pane_Boundary_Birmingham_13').style['mix-blend-mode'] = 'multiply';
+        var layer_Boundary_Birmingham_13 = new L.geoJson(json_Boundary_Birmingham_13, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_Boundary_Birmingham_13',
+            layerName: 'layer_Boundary_Birmingham_13',
+            pane: 'pane_Boundary_Birmingham_13',
+            onEachFeature: pop_Boundary_Birmingham_13,
+            style: style_Boundary_Birmingham_13_0,
+        });
+        bounds_group.addLayer(layer_Boundary_Birmingham_13);
+        map.addLayer(layer_Boundary_Birmingham_13);
+        function pop_Roads_Extra_14(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['id'] !== null ? autolinker.link(String(feature.properties['id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['@id'] !== null ? autolinker.link(String(feature.properties['@id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['highway'] !== null ? autolinker.link(String(feature.properties['highway']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Roads_Extra_14_0() {
+            return {
+                pane: 'pane_Roads_Extra_14',
+                opacity: 1,
+                color: 'rgba(242,242,242,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 1.0,
+                fillOpacity: 0,
+                interactive: false,
+            }
+        }
+        map.createPane('pane_Roads_Extra_14');
+        map.getPane('pane_Roads_Extra_14').style.zIndex = 414;
+        map.getPane('pane_Roads_Extra_14').style['mix-blend-mode'] = 'multiply';
+        var layer_Roads_Extra_14 = new L.geoJson(json_Roads_Extra_14, {
+            attribution: '',
+            interactive: false,
+            dataVar: 'json_Roads_Extra_14',
+            layerName: 'layer_Roads_Extra_14',
+            pane: 'pane_Roads_Extra_14',
+            onEachFeature: pop_Roads_Extra_14,
+            style: style_Roads_Extra_14_0,
+        });
+        bounds_group.addLayer(layer_Roads_Extra_14);
+        map.addLayer(layer_Roads_Extra_14);
+        function pop_Roads_FCC_15(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <th scope="row">Route Name</th>\
+                        <td class="visible-with-data" id="FULLNAME">' + (feature.properties['FULLNAME'] !== null ? autolinker.link(String(feature.properties['FULLNAME']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Roads_FCC_15_0(feature) {
+            switch(String(feature.properties['FCC_CODE'])) {
+                case '1':
+                    return {
+                pane: 'pane_Roads_FCC_15',
+                opacity: 1,
+                color: 'rgba(110,110,110,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 3.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                case '2':
+                    return {
+                pane: 'pane_Roads_FCC_15',
+                opacity: 1,
+                color: 'rgba(138,138,138,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 3.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                case '3':
+                    return {
+                pane: 'pane_Roads_FCC_15',
+                opacity: 1,
+                color: 'rgba(166,166,166,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                case '4':
+                    return {
+                pane: 'pane_Roads_FCC_15',
+                opacity: 1,
+                color: 'rgba(194,194,194,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                case '5':
+                    return {
+                pane: 'pane_Roads_FCC_15',
+                opacity: 1,
+                color: 'rgba(222,222,222,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                case '6':
+                    return {
+                pane: 'pane_Roads_FCC_15',
+                opacity: 1,
+                color: 'rgba(232,232,232,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 2.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                case '31':
+                    return {
+                pane: 'pane_Roads_FCC_15',
+                opacity: 1,
+                color: 'rgba(176,176,176,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 1.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+                default:
+                    return {
+                pane: 'pane_Roads_FCC_15',
+                opacity: 1,
+                color: 'rgba(240,240,240,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 1.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+                    break;
+            }
+        }
+        map.createPane('pane_Roads_FCC_15');
+        map.getPane('pane_Roads_FCC_15').style.zIndex = 415;
+        map.getPane('pane_Roads_FCC_15').style['mix-blend-mode'] = 'multiply';
+        var layer_Roads_FCC_15 = new L.geoJson(json_Roads_FCC_15, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Roads_FCC_15',
+            layerName: 'layer_Roads_FCC_15',
+            pane: 'pane_Roads_FCC_15',
+            onEachFeature: pop_Roads_FCC_15,
+            style: style_Roads_FCC_15_0,
+        });
+        bounds_group.addLayer(layer_Roads_FCC_15);
+        map.addLayer(layer_Roads_FCC_15);
+
+
+
+
+
+
+
+
+
+// ================================
+// STEP 1 — TERRAIN PAIRS (RENAMED)
+// ================================
+var terrainSets = {
+    City: {
+        "10m": [
+            layer_BirminghamElevation10m_10,
+            layer_BirminghamHillshade10m_11
+        ],
+        "30m": [
+            layer_BirminghamElevation30m_8,
+            layer_BirminghamHillshade30m_9
+        ]
+    },
+
+    County: {
+        "10m": [
+            layer_JeffersonElevation10m_6,
+            layer_JeffersonHillshade10m_7
+        ],
+        "30m": [
+            layer_JeffersonElevation30m_4,
+            layer_JeffersonHillshade30m_5
+        ]
+    },
+
+    };
+
+// ================================
+// MAP STATE
+// ================================
+var mapState = {
+    resolution: "10m",
+    area: "City",
+    boundary: "None" // only used for Extended
+};
+
+var demLegendInfo = {
+    City: {
+        "10m": { 
+            title: "Elevation within Birmingham boundary using 10 m USGS dataset (2022-07-28)", 
+            min: 23, 
+            max: 165 
+        },
+        "30m": { 
+            title: "Elevation within Birmingham boundary using 30 m USGS dataset (2024-05-02)", 
+            min: 0, 
+            max: 373 
+        }
+    },
+    County: {
+        "10m": { 
+            title: "Elevation within Jefferson County using 10 m USGS dataset (2022-07-28)", 
+            min: 10, 
+            max: 193 
+        },
+        "30m": { 
+            title: "Elevation within Jefferson County using 30 m USGS dataset (2024-05-02)", 
+            min: 0, 
+            max: 415.944 
+        }
+    },
+};
+
+
+
+function updateDEMLegend() {
+    var info = demLegendInfo[mapState.area][mapState.resolution];
+    var div = document.querySelector('.dem-legend');
+
+    if (!info) {
+        div.style.display = "none";
+        return;
+    }
+
+    var gradient = "linear-gradient(to right, #edf8e9, #006d2c)";
+
+    div.style.display = "block";
+    div.innerHTML = `
+        <div class="title">${info.title}</div>
+        <div>Elevation (meters)</div>
+        <div class="gradient" style="background:${gradient};"></div>
+        <div class="labels">
+            <span>${info.min} m</span>
+            <span>${info.max} m</span>
+        </div>
+    `;
+}
+
+
+var demLegend = L.control({ position: 'bottomright' });
+
+demLegend.onAdd = function () {
+    var div = L.DomUtil.create('div', 'dem-legend');
+    return div;
+};
+
+demLegend.addTo(map);
+
+
+// ================================
+// APPLY STATE TO MAP
+// ================================
+function updateMapFromState() {
+
+    // Remove all DEM + Hillshade layers
+    Object.values(terrainSets).forEach(areaSet => {
+        Object.values(areaSet).forEach(pair => {
+            pair.forEach(layer => {
+                if (map.hasLayer(layer)) map.removeLayer(layer);
+            });
+        });
+    });
+
+    // Add selected DEM + Hillshade
+    terrainSets[mapState.area][mapState.resolution].forEach(layer => {
+        map.addLayer(layer);
+    });
+
+    // Remove boundaries first
+    if (map.hasLayer(layer_Boundary_Birmingham_13))
+        map.removeLayer(layer_Boundary_Birmingham_13);
+    if (map.hasLayer(layer_Boundary_Jefferson_12))
+        map.removeLayer(layer_Boundary_Jefferson_12);
+
+    // Add boundary based on area
+    if (mapState.area === "City") {
+        map.addLayer(layer_Boundary_Birmingham_13);
+    }
+    if (mapState.area === "County") {
+        map.addLayer(layer_Boundary_Jefferson_12);
+    }
+    
+    // ✅ Road layer logic: hide roads immediately if Extended, regardless of boundary
+    if (mapState.area === "Extended") {
+        if (map.hasLayer(layer_Roads_Extra_14)) map.removeLayer(layer_Roads_Extra_14);
+        if (map.hasLayer(layer_Roads_FCC_15)) map.removeLayer(layer_Roads_FCC_15);
+    } else {
+        // Show roads for City or County
+        if (!map.hasLayer(layer_Roads_Extra_14)) map.addLayer(layer_Roads_Extra_14);
+        if (!map.hasLayer(layer_Roads_FCC_15)) map.addLayer(layer_Roads_FCC_15);
+    }
+
+    updateDEMLegend();
+}
+
+
+
+
+updateMapFromState();
+
+
+
+
+// ================================
+// RADIO HANDLERS
+// ================================
+function setArea(area) {
+    mapState.area = area;
+    updateMapFromState();
+}
+
+function setResolution(resolution) {
+    mapState.resolution = resolution;
+    updateMapFromState();
+}
+
+
+
+// ================================
+// TERRAIN CONTROL UI
+// ================================
+var terrainControl = L.control({ position: 'topright' });
+
+terrainControl.onAdd = function () {
+    var div = L.DomUtil.create('div', 'terrain-control leaflet-control');
+
+    div.innerHTML = `
+        <strong>Terrain</strong><br>
+
+<b>Select Study Area</b><br>
+<label><input type="radio" name="area" value="City" checked> Birmingham City Limits</label><br>
+<label><input type="radio" name="area" value="County"> Jefferson County</label><br>
+
+<hr>
+
+<b>DEM Resolution</b><br>
+<label><input type="radio" name="resolution" value="10m" checked> High Resolution (10 m)</label><br>
+<label><input type="radio" name="resolution" value="30m"> Medium Resolution (30 m)</label><br>
+
+<div id="extended-boundary" style="display:none;">
+    <hr>
+    <b>Overlay Boundary (Extended Area)</b><br>
+    <label><input type="radio" name="boundary" value="None" checked> No Boundary Overlay</label><br>
+    <label><input type="radio" name="boundary" value="City"> Birmingham City Boundary</label><br>
+    <label><input type="radio" name="boundary" value="County"> Jefferson County Boundary</label><br>
+</div>
+
+
+    `;
+
+    // Stop map dragging when interacting with control
+    L.DomEvent.disableClickPropagation(div);
+
+    return div;
+};
+
+terrainControl.addTo(map);
+
+// ================================
+// RADIO EVENTS
+// ================================
+document.querySelectorAll('input[name="area"]').forEach(radio => {
+    radio.addEventListener('change', function () {
+        setArea(this.value);
+
+        // Show/hide extended boundary radios
+        var extDiv = document.getElementById('extended-boundary');
+        extDiv.style.display = (this.value === "Extended") ? 'block' : 'none';
+    });
+});
+
+document.querySelectorAll('input[name="resolution"]').forEach(radio => {
+    radio.addEventListener('change', function () {
+        setResolution(this.value);
+    });
+});
+
+
+
+        setBounds();
+
+        L.ImageOverlay.include({
+            getBounds: function () {
+                return this._bounds;
+            }
+        });
+
+
+
+        </script>        
+    </body>
+</html>
